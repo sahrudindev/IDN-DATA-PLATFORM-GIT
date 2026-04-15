@@ -1,0 +1,68 @@
+# =============================================================================
+# Weekly Report — IDN Financials Data Platform
+# =============================================================================
+# Schedule: Monday 08:00 WIB (01:00 UTC)
+# Jobs: weekly summary + timing report
+# =============================================================================
+
+name: Weekly Report
+
+on:
+  schedule:
+    - cron: "0 1 * * 1"   # 01:00 UTC Monday = 08:00 WIB Monday
+
+  workflow_dispatch:       # manual trigger for testing
+
+env:
+  ENVIRONMENT: github_actions
+  BIGQUERY_PROJECT_ID: ${{ secrets.BIGQUERY_PROJECT_ID }}
+  BIGQUERY_DATASET_RAW_GA4: raw_ga4
+  BIGQUERY_DATASET_RAW_GSC: raw_gsc
+  BIGQUERY_LOCATION: asia-southeast2
+  GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
+  GSC_SITE_URL: ${{ secrets.GSC_SITE_URL }}
+  TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+  TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+  GCP_SERVICE_ACCOUNT_KEY: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+
+jobs:
+  weekly:
+    name: "📊 Weekly Report"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate weekly report
+        run: python -m reporting.weekly_report
+
+      - name: Generate timing report
+        run: python -m reporting.timing_report
+
+      - name: Send failure alert
+        if: failure()
+        run: |
+          curl -s -X POST \
+            "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "chat_id": "${{ secrets.TELEGRAM_CHAT_ID }}",
+              "text": "❌ <b>Weekly Report Failed</b>\n\nWorkflow: ${{ github.workflow }}\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+              "parse_mode": "HTML"
+            }'

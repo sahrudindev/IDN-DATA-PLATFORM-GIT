@@ -1,0 +1,90 @@
+version: 2
+
+sources:
+  - name: raw_ga4
+    database: "{{ var('bigquery_project_id', target.project) }}"
+    schema: raw_ga4
+    tables:
+      - name: events_daily
+        description: "Raw GA4 event data ingested daily by ga4_ingestion.py"
+        columns:
+          - name: date
+            description: "Event date"
+          - name: pagePath
+            description: "Page path from GA4"
+          - name: pageTitle
+            description: "Page title"
+          - name: country
+            description: "User country"
+          - name: sessionDefaultChannelGroup
+            description: "Traffic channel (Organic Search, Direct, etc.)"
+          - name: deviceCategory
+            description: "Device type (desktop, mobile, tablet)"
+          - name: hour
+            description: "Hour of day (0-23)"
+
+  - name: raw_gsc
+    database: "{{ var('bigquery_project_id', target.project) }}"
+    schema: raw_gsc
+    tables:
+      - name: search_performance
+        description: "Raw GSC search performance data ingested daily"
+        columns:
+          - name: date
+            description: "Search date"
+          - name: query
+            description: "Search query string"
+          - name: page
+            description: "Full page URL"
+          - name: country
+            description: "Search country code (3-letter)"
+          - name: device
+            description: "Device type (DESKTOP, MOBILE, TABLET)"
+
+models:
+  - name: stg_ga4__events
+    description: >
+      Cleaned and standardized GA4 event data. Renames columns to snake_case,
+      extracts article slug and content category from page paths,
+      and filters out invalid entries.
+    columns:
+      - name: event_date
+        description: "Date of the event"
+        tests:
+          - not_null
+      - name: page_path
+        description: "Page path from GA4"
+        tests:
+          - not_null
+      - name: article_slug
+        description: "Extracted article slug from URL path"
+      - name: content_category
+        description: "Content category extracted from URL path"
+      - name: channel_group
+        description: "Traffic channel group"
+      - name: page_views
+        description: "Number of page views"
+
+  - name: stg_gsc__search
+    description: >
+      Cleaned and standardized GSC search performance data.
+      Extracts article slug from page URL for cross-source joining.
+    columns:
+      - name: search_date
+        description: "Date of the search impression"
+        tests:
+          - not_null
+      - name: search_query
+        description: "Search query text"
+        tests:
+          - not_null
+      - name: page_url
+        description: "Full page URL"
+        tests:
+          - not_null
+      - name: article_slug
+        description: "Extracted article slug from page URL"
+      - name: clicks
+        description: "Number of clicks from search"
+      - name: impressions
+        description: "Number of search impressions"

@@ -1,0 +1,38 @@
+# =============================================================================
+# IDN Financials Data Platform — Git Ignore
+# =============================================================================
+
+# --- Secrets & Environment ---
+.env
+*.json
+!dbt/dbt_project.yml
+!dbt/models/**/*.yml
+!package.json
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+venv/
+.venv/
+
+# --- dbt ---
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/profiles.yml
+
+# --- IDE ---
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# --- OS ---
+.DS_Store
+Thumbs.db

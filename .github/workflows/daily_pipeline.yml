@@ -1,0 +1,188 @@
+# =============================================================================
+# Daily Pipeline — IDN Financials Data Platform
+# =============================================================================
+# Schedule: 07:00 WIB (00:00 UTC) daily
+# Jobs: ingestion → transform → report (sequential via needs:)
+# =============================================================================
+
+name: Daily Pipeline
+
+on:
+  schedule:
+    - cron: "0 0 * * *"   # 00:00 UTC = 07:00 WIB
+
+  workflow_dispatch:
+    inputs:
+      run_job:
+        description: "Which job to run (all, ingestion, transform, report)"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - ingestion
+          - transform
+          - report
+
+env:
+  ENVIRONMENT: github_actions
+  BIGQUERY_PROJECT_ID: ${{ secrets.BIGQUERY_PROJECT_ID }}
+  BIGQUERY_DATASET_RAW_GA4: raw_ga4
+  BIGQUERY_DATASET_RAW_GSC: raw_gsc
+  BIGQUERY_LOCATION: asia-southeast2
+  GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
+  GSC_SITE_URL: ${{ secrets.GSC_SITE_URL }}
+  TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+  TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+  GCP_SERVICE_ACCOUNT_KEY: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+
+jobs:
+  # ===========================================================================
+  # Job 1: Ingestion — Fetch GA4 + GSC data, load into BigQuery raw layer
+  # ===========================================================================
+  ingestion:
+    name: "📥 Data Ingestion"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: >
+      github.event_name == 'schedule' ||
+      github.event.inputs.run_job == 'all' ||
+      github.event.inputs.run_job == 'ingestion'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run GA4 Ingestion
+        run: python -m ingestion.ga4_ingestion
+
+      - name: Run GSC Ingestion
+        run: python -m ingestion.gsc_ingestion
+
+      - name: Send failure alert
+        if: failure()
+        run: |
+          curl -s -X POST \
+            "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "chat_id": "${{ secrets.TELEGRAM_CHAT_ID }}",
+              "text": "❌ <b>Ingestion Failed</b>\n\nWorkflow: ${{ github.workflow }}\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+              "parse_mode": "HTML"
+            }'
+
+  # ===========================================================================
+  # Job 2: Transform — Run dbt models (staging → intermediate → marts)
+  # ===========================================================================
+  transform:
+    name: "🔄 dbt Transform"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: ingestion
+    if: >
+      always() &&
+      (needs.ingestion.result == 'success' || github.event.inputs.run_job == 'transform')
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run dbt transformation
+        run: python -m transformation.run_dbt
+
+      - name: Send failure alert
+        if: failure()
+        run: |
+          curl -s -X POST \
+            "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "chat_id": "${{ secrets.TELEGRAM_CHAT_ID }}",
+              "text": "❌ <b>dbt Transform Failed</b>\n\nWorkflow: ${{ github.workflow }}\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+              "parse_mode": "HTML"
+            }'
+
+  # ===========================================================================
+  # Job 3: Report — Run anomaly detection and send pipeline status
+  # ===========================================================================
+  report:
+    name: "📊 Anomaly Report"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: transform
+    if: >
+      always() &&
+      (needs.transform.result == 'success' || github.event.inputs.run_job == 'report')
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run anomaly detection
+        run: python -m reporting.anomaly_checker
+
+      - name: Send pipeline success status
+        if: success()
+        run: |
+          curl -s -X POST \
+            "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "chat_id": "${{ secrets.TELEGRAM_CHAT_ID }}",
+              "text": "✅ <b>Daily Pipeline Complete</b>\n\n📥 Ingestion: ✅\n🔄 Transform: ✅\n📊 Report: ✅\n\n⏰ ${{ github.event.head_commit.timestamp || github.event.repository.updated_at }}",
+              "parse_mode": "HTML"
+            }'
+
+      - name: Send failure alert
+        if: failure()
+        run: |
+          curl -s -X POST \
+            "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "chat_id": "${{ secrets.TELEGRAM_CHAT_ID }}",
+              "text": "❌ <b>Report Job Failed</b>\n\nWorkflow: ${{ github.workflow }}\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+              "parse_mode": "HTML"
+            }'

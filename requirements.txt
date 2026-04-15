@@ -1,0 +1,26 @@
+# =============================================================================
+# IDN Financials Data Platform — Python Dependencies
+# =============================================================================
+# Install: pip install -r requirements.txt
+# Lock:    pip freeze > requirements-lock.txt (for reproducibility)
+# =============================================================================
+
+# --- Google Cloud & BigQuery ---
+google-analytics-data==0.18.14      # GA4 Data API v1beta client
+google-cloud-bigquery==3.27.0       # BigQuery read/write operations
+google-auth==2.36.0                 # SA authentication & ADC
+google-searchconsole==0.0.5         # GSC wrapper (uses google-auth internally)
+
+# --- dbt (BigQuery adapter) ---
+dbt-bigquery==1.9.0                 # dbt-core + BigQuery adapter bundle
+
+# --- Reporting & Alerting ---
+requests==2.32.3                    # Telegram Bot API HTTP calls
+scipy==1.14.1                       # Z-score calculation for anomaly detection
+
+# --- Utilities ---
+python-dotenv==1.0.1                # Load .env for local development
+loguru==0.7.3                       # Structured logging with rotation
+
+# --- Data Processing ---
+pandas==2.2.3                       # DataFrame ops for report generation

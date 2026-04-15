@@ -1,0 +1,69 @@
+version: 2
+
+models:
+  - name: fct_article_performance
+    description: >
+      Primary fact table combining GA4 on-site engagement with GSC search
+      performance at the article level, enriched with resolved categories.
+      One row per article per day.
+    columns:
+      - name: report_date
+        description: "Date of the performance data"
+        tests:
+          - not_null
+      - name: article_slug
+        description: "Article identifier extracted from URL"
+        tests:
+          - not_null
+      - name: category
+        description: "Resolved content category"
+      - name: page_views
+        description: "Total page views from GA4"
+      - name: sessions
+        description: "Total sessions from GA4"
+      - name: engagement_rate
+        description: "Engaged sessions / total sessions"
+      - name: search_clicks
+        description: "Total clicks from GSC"
+      - name: search_impressions
+        description: "Total search impressions from GSC"
+      - name: search_to_view_ratio
+        description: "Search clicks / page views"
+
+  - name: agg_hourly_traffic
+    description: >
+      Hourly traffic aggregation for identifying peak publishing times.
+      One row per date per hour per channel group.
+    columns:
+      - name: event_date
+        description: "Date of the traffic data"
+        tests:
+          - not_null
+      - name: hour
+        description: "Hour of day (0-23)"
+        tests:
+          - not_null
+      - name: channel_group
+        description: "Traffic channel group"
+      - name: pct_of_daily_traffic
+        description: "This hour's share of total daily page views"
+
+  - name: agg_category_traffic
+    description: >
+      Daily category-level traffic aggregation for editorial performance tracking.
+      One row per date per content category.
+    columns:
+      - name: report_date
+        description: "Date of the traffic data"
+        tests:
+          - not_null
+      - name: category
+        description: "Content category"
+        tests:
+          - not_null
+      - name: article_count
+        description: "Number of distinct articles in this category"
+      - name: views_per_article
+        description: "Average page views per article (content efficiency)"
+      - name: pct_of_daily_traffic
+        description: "Category's share of total daily page views"
